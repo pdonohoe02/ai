@@ -432,8 +432,20 @@ export class HttpMCPTransport implements MCPTransport {
           let receivedResponse = false;
 
           const processEvents = async () => {
+            const onAbort = () => {
+              void reader.cancel().catch(() => {});
+            };
+            if (requestSignal?.aborted) {
+              onAbort();
+            } else {
+              requestSignal?.addEventListener('abort', onAbort, { once: true });
+            }
+
             try {
               while (true) {
+                if (requestSignal?.aborted) {
+                  return;
+                }
                 const { done, value } = await reader.read();
                 if (done) return;
                 const { event, data } = value;
@@ -460,13 +472,14 @@ export class HttpMCPTransport implements MCPTransport {
               }
             } catch (error) {
               if (
-                options?.signal?.aborted ||
+                requestSignal?.aborted ||
                 (error instanceof Error && error.name === 'AbortError')
               ) {
                 return;
               }
               this.onerror?.(error);
             } finally {
+              requestSignal?.removeEventListener('abort', onAbort);
               reader.releaseLock();
 
               if (
@@ -488,7 +501,7 @@ export class HttpMCPTransport implements MCPTransport {
 
           void processEvents().catch(error => {
             if (
-              options?.signal?.aborted ||
+              requestSignal?.aborted ||
               (error instanceof Error && error.name === 'AbortError')
             ) {
               return;

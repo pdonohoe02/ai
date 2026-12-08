@@ -1656,4 +1656,53 @@ describe('HttpMCPTransport', () => {
       );
     });
   });
+
+  it('should cancel an open SSE response stream reader when options.signal aborts', async () => {
+    vi.useRealTimers();
+    let streamCancelled = false;
+    const onMessage = vi.fn();
+    const onError = vi.fn();
+
+    const customFetch = vi.fn(async () => {
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start() {
+            // Keep the SSE stream open without reacting to fetch signal
+          },
+          cancel() {
+            streamCancelled = true;
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
+    });
+
+    transport = new HttpMCPTransport({
+      url: 'http://localhost:4000/mcp',
+      initialProtocolVersion: LATEST_PROTOCOL_VERSION,
+      fetch: customFetch,
+    });
+    transport.onmessage = onMessage;
+    transport.onerror = onError;
+    await transport.start();
+
+    const abortController = new AbortController();
+    await transport.send(
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'slow-tool', arguments: {} },
+      },
+      { signal: abortController.signal },
+    );
+
+    abortController.abort(new Error('cancel sse'));
+
+    await vi.waitFor(() => {
+      expect(streamCancelled).toBe(true);
+    });
+    expect(onMessage).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  });
 });

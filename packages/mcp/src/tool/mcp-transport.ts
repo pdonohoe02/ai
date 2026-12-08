@@ -71,6 +71,17 @@ export interface MCPTransport {
   supportsMcpToolParameterHeaders?: boolean;
 
   /**
+   * Whether the client should send a best-effort `notifications/cancelled`
+   * notification over this transport when an in-flight request is aborted or
+   * times out.
+   *
+   * Bidirectional transports such as stdio and legacy SSE enable this.
+   * Streamable HTTP signals cancellation by aborting the HTTP request / SSE
+   * stream instead.
+   */
+  readonly sendsCancellationNotification?: boolean;
+
+  /**
    * Initialize and start the transport
    */
   start(): Promise<void>;
